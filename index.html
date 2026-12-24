@@ -74,6 +74,7 @@ ol.log pre,.res pre{margin:6px 0 0;background:#0d1117;border:1px solid var(--lin
 .rbtn{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
 @media(max-width:600px){.ba{grid-template-columns:minmax(0,1fr)}.ba i{transform:rotate(90deg);justify-self:center}}
 @media(max-width:900px){.res{position:fixed}}
+ol.log b.hum{color:#3fb950}
 .note{font-size:11px;color:var(--soft);margin:8px 0 0}
 #fail{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--soft)}
 @media(max-width:900px){
@@ -171,7 +172,7 @@ const S=[
 ],
 [
 "cafe",
-"Vos: \"la rama anterior ya está mergeada, creá la nueva\""
+"\"la rama anterior ya está mergeada, creá la nueva\""
 ],
 [
 "advpl",
@@ -192,7 +193,7 @@ const S=[
 ],
 [
 "cafe",
-"Vos: \"ya lo pasé a producción y funciona\""
+"\"ya lo pasé a producción y funciona\""
 ],
 [
 "advpl",
@@ -351,7 +352,7 @@ const S=[
 ],
 [
 "cafe",
-"Vos: \"habilitalo\""
+"\"habilitalo\""
 ],
 [
 "tms",
@@ -467,7 +468,7 @@ const S=[
 ],
 [
 "cafe",
-"Vos: una nota nueva no se autoriza, \"lote no transmitido\""
+"una nota nueva no se autoriza, \"lote no transmitido\""
 ],
 [
 "lider",
@@ -637,7 +638,7 @@ const S=[
 ],
 [
 "cafe",
-"Vos: \"dale para adelante\""
+"\"dale para adelante\""
 ],
 [
 "creador",
@@ -838,7 +839,7 @@ const hhmm=()=>{const d=new Date();return[d.getHours(),d.getMinutes(),d.getSecon
 function go(a){return new Promise(r=>{path=route(mess.position,a);if(reduce){const l=path[path.length-1];mess.position.set(l.x,.27,l.z);path=[];r();return}onArrive=r})}
 async function play(i){const my=++run,sc=S[i];
  document.querySelectorAll('#scen button').forEach((b,j)=>b.setAttribute('aria-pressed',j==i));
- $('res').classList.remove('show');$('log').innerHTML=sc.steps.map(([r,t,o])=>`<li><time></time><b>${esc(A.find(a=>a.id==r).n)}</b><br>${esc(t)}${o?`<pre>${esc(o)}</pre>`:''}</li>`).join('');
+ $('res').classList.remove('show');$('log').innerHTML=sc.steps.map(([r,t,o])=>`<li><time></time><b${r=='cafe'?' class="hum"':''}>${r=='cafe'?'Humano':esc(A.find(a=>a.id==r).n)}</b><br>${esc(t)}${o?`<pre>${esc(o)}</pre>`:''}</li>`).join('');
  for(let k=0;k<sc.steps.length;k++){if(my!=run)return;const[r,t]=sc.steps[k],a=A.find(x=>x.id==r);
   say.style.display='none';Object.values(P).forEach(o=>o.busy=false);
   await go(a);if(my!=run)return;
