@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oficina de agentes</title>
+<meta name="claude:search" content="Oficina 3D vista desde arriba donde cada sala es un agente de IA con su modelo, herramientas y tareas. Los personajes caminan por su sala y, al elegir un caso, un mensajero lleva el trabajo de sala en sala mientras un panel muestra qué agente está trabajando y un registro de actividad con la hora. Parece un juego de simulación de oficina tipo Sims.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f1226;--panel:#171a33ee;--line:#2c3157;--ink:#eceaf6;--soft:#a9a8c4;--opus:#e2553b;--sonnet:#3f7fe0;--haiku:#f2b632;--acc:#ff7a3d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow:hidden;font-variant-ligatures:none}
+.app{position:relative;height:100%}
+#stage{position:absolute;inset:0}
+#stage canvas{display:block;touch-action:none}
+.tag{position:absolute;left:0;top:0;pointer-events:none;font:700 14px "Pixelify Sans",monospace;color:#fff;background:#0b0c18cc;padding:2px 8px;border-radius:4px;white-space:nowrap;transform:translate(-50%,-100%)}
+.tag small{font:500 12px "Atkinson Hyperlegible",sans-serif;color:var(--soft);margin-inline-start:6px}
+.say{position:absolute;left:0;top:0;pointer-events:none;max-width:240px;background:#fff;color:#1d1e2c;font:600 14px/1.35 "Atkinson Hyperlegible",sans-serif;padding:8px 10px;border-radius:8px;border:3px solid #0b0c18;transform:translate(-50%,-100%);display:none}
+.say::after{content:"";position:absolute;left:50%;bottom:-10px;border:7px solid transparent;border-top-color:#0b0c18;transform:translateX(-50%)}
+.panel{position:absolute;top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;backdrop-filter:none;max-height:calc(100% - 96px);overflow:auto}
+#left{left:12px;width:280px}
+#right{right:12px;width:300px}
+h1{font:700 26px/1.05 "Pixelify Sans",monospace;margin:0 0 2px}
+.hint{color:var(--soft);font-size:13px;margin:0 0 10px}
+h2{font:700 15px "Pixelify Sans",monospace;margin:12px 0 6px;color:var(--soft)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpis div{background:#0f1226;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.kpis b{display:block;font:700 26px/1.1 "Pixelify Sans",monospace;color:var(--haiku)}
+.kpis span{font-size:12px;color:var(--soft)}
+ul.roster{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.roster li{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;cursor:pointer}
+.roster li:hover,.roster li.sel{background:#262a4d}
+.roster i{width:10px;height:10px;border-radius:50%;flex:none}
+.roster em{margin-inline-start:auto;font-style:normal;font-size:12px;color:var(--soft)}
+.roster li.on em{color:var(--acc);font-weight:700}
+#info p{margin:6px 0;font-size:14px}
+#info ul{margin:4px 0;padding-inline-start:18px;font-size:14px}
+.badge{display:inline-block;font:700 12px "Pixelify Sans",monospace;padding:1px 7px;border-radius:4px;color:#0b0c18;margin-inline-end:4px}
+.tools{color:var(--soft);font-size:13px}
+ol.log{list-style:none;margin:0;padding:0;font-size:14px}
+ol.log li{padding:6px 0;border-bottom:1px solid var(--line);color:var(--soft)}
+ol.log li.now{color:var(--ink)}
+ol.log li b{color:var(--ink)}
+ol.log time{display:block;font:500 12px "Pixelify Sans",monospace;color:var(--soft)}
+.dock{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 24px);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}
+button{font:700 14px "Pixelify Sans",monospace;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#262a4d;color:var(--ink);cursor:pointer}
+button:hover{background:#343a6a}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.note{font-size:12px;color:var(--soft);margin:8px 0 0}
+#fail{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--soft)}
+@media(max-width:900px){
+ body{overflow:auto}
+ .app{height:auto}
+ #stage{position:relative;height:62vh}
+ .panel{position:static;width:auto!important;max-height:none;margin:12px 16px;}
+ .dock{position:static;transform:none;margin:12px 16px;max-width:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<div id="stage"><div id="fail">Cargando la oficina en 3D…</div></div>
+<div class="panel" id="left">
+<h1>Oficina de agentes</h1>
+<p class="hint">Arrastrá para girar, rueda o pellizco para acercar. Tocá una sala o un agente.</p>
+<div class="kpis"><div><b id="k-act">0/7</b><span>trabajando</span></div><div><b id="k-step">0</b><span>pasos del caso</span></div></div>
+<h2>Agentes</h2>
+<ul class="roster" id="roster"></ul>
+<div id="info"></div>
+</div>
+<div class="panel" id="right">
+<h2 style="margin-top:0">Actividad</h2>
+<ol class="log" id="log"><li>Elegí un caso abajo para ver cómo viaja el trabajo.</li></ol>
+<p class="note">Los casos están basados en tickets reales, sin datos de personas ni clientes.</p>
+</div>
+<div class="dock" id="scen"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const A=[
+{id:'explore',n:'Explore',m:'haiku',x:-12.75,z:-9,w:11.5,d:7,f:'#6b5a3a',tag:'Archivo',
+ds:'Solo lectura. Barre muchos archivos a la vez en los repositorios del ERP y devuelve hallazgos con ruta y línea.',t:'Read, Grep, Glob',do:['Dónde se usa un MV_* o una U_*','Qué fuentes tocan un proceso','No opina ni decide']},
+{id:'totvs',n:'totvs',m:'sonnet',x:0,z:-9,w:11.5,d:7,f:'#3d4f6e',tag:'Sala de planificación',
+ds:'Especialista funcional de Protheus: diccionario SX, impacto de un cambio, planes por fases y ProtheusDOC. No escribe la implementación.',t:'Read, Write, Grep, Glob, Bash',do:['data-dictionary-lookup','context-map y planes','Spec-Driven Development']},
+{id:'advpl',n:'advpl',m:'sonnet',x:12.75,z:-9,w:11.5,d:7,f:'#3a4a63',tag:'Laboratorio de código',
+ds:'Escribe, migra, revisa y compila AdvPL/TLPP: MVC, REST, puntos de entrada, SQL para Protheus y tests TIR.',t:'Read, Write, Edit, Grep, Glob, Bash',do:['Recibe el plan cuando decís "implementalo"','Respeta CP1252 y edita en bytes','code-review y compilación']},
+{id:'tms',n:'tms-logistica',m:'sonnet',x:-12.75,z:0,w:11.5,d:7,f:'#4c5a44',tag:'Depósito',
+ds:'Ingeniería inversa del TMS consultando el esquema y los datos reales: viajes, remitos, tarifarios.',t:'Read, Write, Grep, Glob, Bash',do:['Mapea tablas LG_* y relaciones','Documenta procesos punta a punta','Detecta datos pisados por interfaces']},
+{id:'lider',n:'Líder',m:'opus',x:0,z:0,w:11.5,d:7,f:'#7a4b3a',tag:'Oficina del líder',
+ds:'La conversación principal. Piensa, planea y resuelve lo difícil. Diagnósticos puntuales y SQL de solo lectura los hace solo.',t:'Todas las herramientas',do:['Desglosa en Planner / Executor / Reviewer','Decide a qué agente va cada parte','Verifica antes de cerrar']},
+{id:'pbi',n:'power-bi',m:'sonnet',x:12.75,z:0,w:11.5,d:7,f:'#3a4a63',tag:'Sala de pantallas',
+ds:'Modelo estrella, medidas DAX y estrategia de actualización para tableros sobre Protheus.',t:'Read, Write, Grep, Glob',do:['Modelo dimensional','Medidas y columnas DAX','Import, DirectQuery, gateway']},
+{id:'creador',n:'creador-de-agentes',m:'sonnet',x:-12.75,z:9,w:11.5,d:7,f:'#5a4a66',tag:'Taller',
+ds:'Diseña agentes nuevos solo si ningún existente encaja, y aplica a cada agente las lecciones de tu feedback.',t:'Read, Write, Edit, Grep, Glob',do:['Heurística anti-proliferación','Ajustes aprendidos con tu OK','No resuelve la tarea del dominio']},
+{id:'leads',n:'captacion-leads',m:'sonnet',x:-1.75,z:9,w:9,d:7,f:'#6e4f3e',tag:'Cabina de llamados',
+ds:'Investigación manual de leads B2B para un cliente externo: CSV con hasta 20 leads y borrador de mail, sin enviarlo.',t:'Read, Write, Edit, WebSearch, WebFetch, Grep, Glob',do:['Busca comercios candidatos','Arma propuesta de correo','Nunca envía']},
+{id:'juegos',n:'Sala de juegos',m:'',x:7,z:9,w:8,d:7,f:'#2f5a4a',tag:'Pool y metegol',ds:'Donde descansan los agentes entre ticket y ticket.',t:'',do:[]},
+{id:'wc',n:'Baño',m:'',x:13,z:9,w:3.6,d:7,f:'#5d6570',tag:'Fuera de servicio',ds:'Fuera de servicio, como en toda oficina que se respete.',t:'',do:[]},
+{id:'cafe',n:'Café',m:'',x:16.9,z:9,w:3.8,d:7,f:'#6a5440',tag:'Espera de OK',ds:'Acá se espera tu OK: push, merge del líder técnico, validación del usuario.',t:'',do:[]}
+];
+const COL={opus:'#e2553b',sonnet:'#3f7fe0',haiku:'#f2b632'},MOD={opus:'Opus 5.5',sonnet:'Sonnet',haiku:'Haiku'};
+const S=[
+{k:'Bug en un fuente',steps:[['lider','Llega el ticket: el total de una factura no se imprime'],['explore','Busca dónde se imprime el TOTAL en el layout de factura'],['lider','Encuentra la causa: el espacio del importe no alcanza para 8 cifras'],['lider','Plan: ampliar ese espacio. Vos decís "implementalo"'],['advpl','Edita en bytes CP1252 y deja el diff de una línea'],['lider','Revisa el diff y carga el Leame'],['cafe','Esperando que compiles y pruebes en Compila']]},
+{k:'Barrido de parámetro',steps:[['lider','Comercial pide cambiar la lista de precios de un grupo de clientes'],['explore','Busca el parámetro de la lista en todos los repos'],['lider','Aparece también en el portal de presupuestos'],['totvs','Confirma el parámetro en SX6 y sus 3 idiomas'],['lider','Plan: lista en cada cliente y en el parámetro'],['cafe','Pregunta a Comercial: ¿todos los clientes o un segmento?']]},
+{k:'Problema en el TMS',steps:[['lider','Logística: los viajes de un transporte salen con el nombre de otro'],['tms','Rastrea la tabla de interfaz ERP a TMS'],['lider','Causa: la interfaz pisó un renombre manual'],['lider','Plan con backups y triggers apagados en la transacción'],['tms','Mueve viajes, conductores y reglas al transporte correcto'],['lider','Verifica conteos y triggers habilitados']]},
+{k:'Tablero nuevo',steps:[['lider','Compras pide un informe en Power BI'],['totvs','Mapea SC1, SC7 y SD1 en el diccionario'],['pbi','Diseña el modelo estrella y las medidas'],['advpl','Escribe el SP de la consulta'],['lider','Revisa números contra la base'],['cafe','Esperando que Compras lo valide']]},
+{k:'Agente nuevo',steps:[['lider','Pedís una capacidad que ningún agente cubre'],['creador','Chequea si encaja en un agente existente'],['creador','Escribe la definición con modelo y herramientas'],['lider','Te la muestra antes de delegar la tarea']]}
+];
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const R=A.filter(a=>a.m);
+let active='',sel='lider';
+function roster(){ $('roster').innerHTML=R.map(a=>`<li data-id="${a.id}" class="${a.id==active?'on':''} ${a.id==sel?'sel':''}"><i style="background:${COL[a.m]}"></i>${esc(a.n)}<em>${a.id==active?'trabajando':'en espera'}</em></li>`).join(''); $('k-act').textContent=(R.some(a=>a.id==active)?1:0)+'/'+R.length}
+function pick(id){ sel=id;const a=A.find(x=>x.id==id); $('info').innerHTML=`<h2>${esc(a.n)}</h2>${a.m?`<span class="badge" style="background:${COL[a.m]}">${MOD[a.m]}</span>`:''}<span class="badge" style="background:#d8d6e8">${esc(a.tag)}</span><p>${esc(a.ds)}</p>${a.do.length?`<ul>${a.do.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${a.t?`<p class="tools">Herramientas: ${esc(a.t)}</p>`:''}`; roster(); }
+$('roster').addEventListener('click',e=>{const li=e.target.closest('li');if(li)pick(li.dataset.id)});
+$('scen').innerHTML=S.map((s,i)=>`<button type="button" id="sc-${i}" aria-pressed="false">${esc(s.k)}</button>`).join('');
+pick('lider');
+
+if(!window.THREE){ $('fail').style.display='grid'; $('fail').textContent='No se pudo cargar la librería 3D. Recargá la página.'; }
+else {
+const T=THREE,stage=$('stage');
+const ren=new T.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;
+ren.outputEncoding=T.sRGBEncoding;
+stage.appendChild(ren.domElement);
+const scene=new T.Scene();scene.background=new T.Color('#0f1226');scene.fog=new T.Fog('#0f1226',55,95);
+const cam=new T.PerspectiveCamera(40,1,.1,200);cam.position.set(0,34,34);
+const ctl=new T.OrbitControls(cam,ren.domElement);ctl.target.set(0,0,0);ctl.enableDamping=true;ctl.maxPolarAngle=1.25;ctl.minDistance=14;ctl.maxDistance=70;ctl.enablePan=true;
+scene.add(new T.HemisphereLight('#c9d4ff','#3a2a1a',.55));
+const sun=new T.DirectionalLight('#ffe2b8',.9);sun.position.set(-18,30,14);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-26,right:26,top:20,bottom:-20,near:1,far:80});scene.add(sun);
+const M={};const mat=(c,o={})=>M[c+JSON.stringify(o)]||(M[c+JSON.stringify(o)]=new T.MeshStandardMaterial(Object.assign({color:c,roughness:.8},o)));
+function box(w,h,d,c,x,y,z,p=scene,o){const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat(c,o));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;p.add(m);return m}
+function cyl(rt,rb,h,c,x,y,z,p=scene,seg=16){const m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,seg),mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;p.add(m);return m}
+// terreno y árboles
+const g=new T.Mesh(new T.PlaneGeometry(140,140),mat('#1f3324'));g.rotation.x=-Math.PI/2;g.receiveShadow=true;scene.add(g);
+box(40,.2,28,'#8f7d66',0,.1,0);
+const rnd=(s=>()=>(s=(s*16807)%2147483647)/2147483647)(7);
+for(let i=0;i<60;i++){const ang=rnd()*Math.PI*2,r=26+rnd()*18,x=Math.cos(ang)*r*1.15,z=Math.sin(ang)*r*.85;cyl(.15,.2,1,'#4a3424',x,.5,z,scene,6);const c=new T.Mesh(new T.ConeGeometry(1+rnd()*.8,3+rnd()*2,7),mat(rnd()<.5?'#2d5a3a':'#264d33'));c.position.set(x,2.6,z);c.castShadow=true;scene.add(c)}
+// salas
+const floors=[],H1=-4.5,H2=4.5;
+function hall(a){return a.z<-4?[H1]:a.z>4?[H2]:[H1,H2]}
+A.forEach(a=>{
+ const f=box(a.w-.1,.06,a.d-.1,a.f,a.x,.23,a.z);f.userData.id=a.id;floors.push(f);
+ const wh=1.3,t=.18,wc='#d9d2c3',hw=a.w/2,hd=a.d/2,door=1.6;
+ box(a.w,wh,t,wc,a.x,wh/2+.2,a.z-hd);// fondo
+ box(t,wh,a.d,wc,a.x-hw,wh/2+.2,a.z);box(t,wh,a.d,wc,a.x+hw,wh/2+.2,a.z);
+ const sides=hall(a).map(h=>h<a.z?-1:1);
+ [-1,1].forEach(s=>{if(s==-1&&!sides.includes(-1))return; if(s==1&&!sides.includes(1)){box(a.w,wh,t,wc,a.x,wh/2+.2,a.z+hd);return}
+  const seg=(a.w-door)/2;box(seg,wh,t,wc,a.x-hw+seg/2,wh/2+.2,a.z+s*hd);box(seg,wh,t,wc,a.x+hw-seg/2,wh/2+.2,a.z+s*hd)});
+ const lamp=new T.PointLight('#ffcf8a',.55,10,2);lamp.position.set(a.x,3.2,a.z);scene.add(lamp);
+ props(a);
+});
+function desk(x,z,r=0){const d=new T.Group();d.position.set(x,.26,z);d.rotation.y=r;scene.add(d);box(1.8,.08,.9,'#8a5a33',0,.75,0,d);[[-.8,-.35],[.8,-.35],[-.8,.35],[.8,.35]].forEach(([a,b])=>box(.08,.75,.08,'#5a3a22',a,.37,b,d));box(.9,.55,.05,'#1b1d2e',0,1.15,-.25,d);box(.82,.46,.02,'#6fd3ff',0,1.15,-.22,d,{emissive:'#2a8fcf',emissiveIntensity:.8});box(.2,.06,.2,'#1b1d2e',0,.82,-.25,d);box(.55,.45,.55,'#30344f',0,.45,.75,d);return d}
+function props(a){const{x,z,w,d}=a;switch(a.id){
+ case 'explore':for(let i=0;i<4;i++){const sx=x-4.2+i*2.6;box(2.2,2,.5,'#6b4428',sx,1.26,z-3);for(let j=0;j<3;j++)for(let k=0;k<6;k++)box(.25,.45,.35,['#e2553b','#3f7fe0','#f2b632','#5aa36b','#e9e3d6'][(i+j+k)%5],sx-.85+k*.33,.65+j*.62,z-2.9)}desk(x+1,z+.5);break;
+ case 'totvs':box(3.2,1.6,.08,'#f4f4f4',x-2.5,1.6,z-3.3);box(2.6,.06,.06,'#e2553b',x-2.6,1.8,z-3.24);cyl(1.3,1.3,.1,'#8a5a33',x+1.5,1,z);cyl(.1,.1,.75,'#5a3a22',x+1.5,.6,z);for(let i=0;i<5;i++){const an=i/5*Math.PI*2;box(.5,.45,.5,'#30344f',x+1.5+Math.cos(an)*1.9,.48,z+Math.sin(an)*1.9)}break;
+ case 'advpl':desk(x-3,z-1.5);desk(x,z-1.5);desk(x+3,z-1.5);desk(x-1.5,z+1.5);break;
+ case 'tms':for(let i=0;i<6;i++)box(1,1,1,'#c58b4b',x-4.2+(i%3)*1.1,.76+Math.floor(i/3)*1,z-2.4);{const tr=new T.Group();tr.position.set(x+2,.26,z-.5);scene.add(tr);box(3.2,1.6,1.5,'#e2553b',0,1.1,0,tr);box(1.1,1.2,1.5,'#e9e3d6',2.2,.9,0,tr);[-1,1.2,2.3].forEach(px=>[-.75,.75].forEach(pz=>{const wl=cyl(.35,.35,.25,'#1b1d2e',px,.35,pz,tr);wl.rotation.x=Math.PI/2}))}desk(x-3,z+2);break;
+ case 'lider':box(4.5,.1,1.6,'#7a4a2a',x,1.05,z-.6);box(4.3,.8,.12,'#5a3a22',x,.65,z-1.35);box(1.6,.9,.06,'#1b1d2e',x,1.6,z-1);box(1.5,.8,.02,'#6fd3ff',x,1.6,z-.96,scene,{emissive:'#2a8fcf',emissiveIntensity:.8});box(.7,1.1,.7,'#4a2a2a',x,.8,z+.6);box(2.2,.7,.8,'#6b3a3a',x-3.8,.6,z+2.2);cyl(.35,.35,1.4,'#2d5a3a',x+4.6,.9,z-2.8);break;
+ case 'pbi':for(let i=0;i<3;i++){box(2.8,1.6,.1,'#1b1d2e',x-3.4+i*3.4,1.8,z-3.25);for(let k=0;k<4;k++){const hh=.3+((i*7+k*13)%10)/10;box(.35,hh,.04,k==3?'#ff7a3d':'#f2b632',x-4.3+i*3.4+k*.6,1.1+hh/2,z-3.18,scene,{emissive:k==3?'#ff7a3d':'#f2b632',emissiveIntensity:.5})}}desk(x-2,z+.8);desk(x+2,z+.8);break;
+ case 'creador':box(3.4,.9,1.2,'#7a4e2d',x-2.5,.7,z-2);cyl(.4,.4,.3,'#9aa0a6',x-3.4,1.3,z-2);box(.12,.6,.12,'#5b5d73',x-1.8,1.45,z-2);box(2.2,1.4,.08,'#f4f4f4',x+2.4,1.4,z-3.3);desk(x+2,z+1);break;
+ case 'leads':box(1.2,2.2,1.2,'#e2553b',x-3,1.36,z-2.3);box(.9,1,.04,'#bfe3ee',x-3,1.6,z-1.68);desk(x+1.5,z-1);break;
+ case 'juegos':{box(2.6,.25,1.5,'#1f6b4a',x-1,1,z-1.2);box(2.8,.18,1.7,'#5a3a22',x-1,.86,z-1.2);[[-1.2,-.6],[1.2,-.6],[-1.2,.6],[1.2,.6]].forEach(([a,b])=>box(.18,.6,.18,'#5a3a22',x-1+a,.5,z-1.2+b));for(let i=0;i<4;i++){const bl=new T.Mesh(new T.SphereGeometry(.07,10,10),mat(['#fff','#e2553b','#f2b632','#3f7fe0'][i]));bl.position.set(x-1.5+i*.3,1.19,z-1.2+((i%2)*.3));scene.add(bl)}box(1.4,.8,.7,'#3f7fe0',x+1.8,.75,z+1.6);box(1.2,.06,.5,'#2f8a4a',x+1.8,1.16,z+1.6)}break;
+ case 'wc':box(.6,.5,.8,'#f4f4f4',x,.5,z-2.6);box(.6,.8,.15,'#f4f4f4',x,.9,z-3);[[-1,1],[1,-1]].forEach(([s,r])=>{const tp=box(3.6,.08,.18,'#f2b632',x,1.1,z-1.2);tp.rotation.y=.6*s});break;
+ case 'cafe':box(1,1.4,.7,'#5b5d73',x,.95,z-2.9);box(.6,.4,.05,'#1b1d2e',x,1.2,z-2.54);box(2.4,.6,.9,'#8a3a3a',x,.55,z+1.8);break;
+}}
+// personas
+function person(c){const p=new T.Group();const lg=[-.13,.13].map(px=>{const l=box(.18,.6,.2,'#2b2d42',px,.3,0,p);l.geometry.translate(0,-.3,0);l.position.y=.6;return l});
+ const b=cyl(.26,.3,.75,c,0,.98,0,p);const hd=new T.Mesh(new T.SphereGeometry(.24,16,12),mat('#e8bf98'));hd.position.y=1.6;hd.castShadow=true;p.add(hd);box(.44,.14,.44,'#3b2a20',0,1.78,0,p);
+ p.userData={lg};p.position.y=.26;scene.add(p);return p}
+const P={};
+const home=a=>new T.Vector3(a.x,0,a.z);
+R.forEach(a=>{const p=person(COL[a.m]);const c=home(a);p.position.x=c.x;p.position.z=c.z;P[a.id]={p,a,tgt:c.clone(),wait:0}});
+const extras=[['juegos','#5aa36b'],['juegos','#9b6bd6'],['cafe','#e9e3d6']].map(([r,c])=>{const a=A.find(x=>x.id==r),p=person(c);p.position.x=a.x;p.position.z=a.z;return {p,a,tgt:home(a),wait:0}});
+const guard=person('#d8d8d8');box(.5,.12,.5,'#1b1d2e',0,1.86,0,guard);guard.position.set(-19.5,.26,4.5);
+const mess=person('#ff7a3d');mess.scale.setScalar(1.15);mess.position.set(-2.5,.26,2.6);const env=box(.42,.3,.06,'#ffffff',0,1.05,.32,mess);
+function wander(o,dt){if(o.busy)return;o.wait-=dt;const pos=o.p.position;const dx=o.tgt.x-pos.x,dz=o.tgt.z-pos.z,dd=Math.hypot(dx,dz);
+ if(dd<.1){walk(o.p,0,dt);if(o.wait<=0){o.tgt.set(o.a.x+(rnd()-.5)*(o.a.w-2.4),0,o.a.z+(rnd()-.2)*(o.a.d-2.6)*.8);o.wait=2+rnd()*4}return}
+ if(o.wait>0){walk(o.p,0,dt);return}
+ const sp=1.2*dt;pos.x+=dx/dd*Math.min(sp,dd);pos.z+=dz/dd*Math.min(sp,dd);o.p.rotation.y=Math.atan2(dx,dz);walk(o.p,1,dt)}
+function walk(p,on,dt){p.userData.ph=(p.userData.ph||0)+dt*8*on;const s=on?Math.sin(p.userData.ph)*.6:0;p.userData.lg[0].rotation.x=s;p.userData.lg[1].rotation.x=-s}
+// rutas por pasillos
+const CX=[-6.4,6.4];
+function route(from,a){const pts=[];const fx=from.x,fz=from.z;const hs=hall(a);
+ const curH=Math.abs(fz-H1)<.3?H1:Math.abs(fz-H2)<.3?H2:null;
+ let startH=curH;if(startH==null){const r=A.find(x=>Math.abs(x.x-fx)<x.w/2&&Math.abs(x.z-fz)<x.d/2);const rh=r?hall(r):[H2];startH=rh.includes(hs[0])?hs[0]:rh[0];pts.push(new T.Vector3(r?r.x:fx,0,startH))}
+ let h=startH;if(!hs.includes(h)){const lx=pts.length?pts[pts.length-1].x:fx;const cx=Math.abs(CX[0]-lx)<Math.abs(CX[1]-lx)?CX[0]:CX[1];pts.push(new T.Vector3(cx,0,h));h=hs[0];pts.push(new T.Vector3(cx,0,h))}
+ pts.push(new T.Vector3(a.x,0,h));pts.push(new T.Vector3(a.x,0,a.z+(h<a.z?-1:1)*1.2));return pts}
+let path=[],onArrive=null;
+function stepMess(dt){if(!path.length){walk(mess,0,dt);return}const t=path[0],pos=mess.position,dx=t.x-pos.x,dz=t.z-pos.z,dd=Math.hypot(dx,dz),sp=4.2*dt;
+ if(dd<=sp){pos.x=t.x;pos.z=t.z;path.shift();if(!path.length&&onArrive){const f=onArrive;onArrive=null;f()}}else{pos.x+=dx/dd*sp;pos.z+=dz/dd*sp;mess.rotation.y=Math.atan2(dx,dz)}walk(mess,1,dt)}
+// etiquetas
+const tags=A.map(a=>{const el=document.createElement('div');el.className='tag';el.innerHTML=`${esc(a.n)}${a.m?`<small>${MOD[a.m]}</small>`:''}`;stage.appendChild(el);return {el,v:new T.Vector3(a.x,1.9,a.z-a.d/2+.3)}});
+const say=document.createElement('div');say.className='say';stage.appendChild(say);let sayAt=null;
+function place(el,v){const p=v.clone().project(cam);if(p.z>1){el.style.visibility='hidden';return}el.style.visibility='';el.style.left=((p.x+1)/2*stage.clientWidth)+'px';el.style.top=((1-p.y)/2*stage.clientHeight)+'px'}
+// selección
+const ray=new T.Raycaster(),mv=new T.Vector2();let down=null;
+ren.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+ren.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=ren.domElement.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,cam);const h=ray.intersectObjects(floors)[0];if(h)pick(h.object.userData.id)});
+function size(){const w=stage.clientWidth,h=stage.clientHeight;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();if(w<700){cam.position.set(0,46,42)}}
+const ro=new ResizeObserver(size);ro.observe(stage);size();
+// simulación
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;let run=0;
+const hhmm=()=>{const d=new Date();return [d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':')};
+function go(a){return new Promise(r=>{path=route(mess.position,a);if(reduce){const l=path.at(-1);mess.position.set(l.x,.26,l.z);path=[];r();return}onArrive=r})}
+async function play(i){const my=++run,sc=S[i];
+ document.querySelectorAll('#scen button').forEach((b,j)=>b.setAttribute('aria-pressed',j==i));
+ $('log').innerHTML=sc.steps.map(([r,t])=>`<li><time>·</time><b>${esc(A.find(a=>a.id==r).n)}:</b> ${esc(t)}</li>`).join('');
+ for(let k=0;k<sc.steps.length;k++){if(my!=run)return;const[r,t]=sc.steps[k],a=A.find(x=>x.id==r);
+  say.style.display='none';Object.values(P).forEach(o=>o.busy=false);
+  await go(a);if(my!=run)return;
+  active=r;const o=P[r];if(o){o.busy=true;o.p.rotation.y=Math.atan2(mess.position.x-o.p.position.x,mess.position.z-o.p.position.z)}
+  const li=$('log').children[k];[...$('log').children].forEach(x=>x.classList.toggle('now',x==li));li.querySelector('time').textContent=hhmm();li.scrollIntoView({block:'nearest'});
+  $('k-step').textContent=(k+1)+'/'+sc.steps.length;pick(r);
+  say.textContent=t;say.style.display='block';sayAt=o?o.p:mess;
+  await new Promise(z=>setTimeout(z,2600));}
+ active='';Object.values(P).forEach(o=>o.busy=false);roster();say.style.display='none';}
+S.forEach((s,i)=>$('sc-'+i).addEventListener('click',()=>play(i)));
+// guardia patrulla el pasillo
+let gdir=1;
+const clock=new T.Clock();
+function loop(){const dt=Math.min(clock.getDelta(),.05);
+ Object.values(P).forEach(o=>{wander(o,dt);const pp=o.p.position;pp.y=.26+(o.busy?Math.abs(Math.sin(performance.now()/180))*.12:0)});
+ extras.forEach(o=>wander(o,dt));
+ if(!reduce){guard.position.x+=gdir*1.4*dt;if(Math.abs(guard.position.x)>19.5){gdir*=-1}guard.rotation.y=gdir>0?Math.PI/2:-Math.PI/2;walk(guard,1,dt)}
+ stepMess(dt);env.visible=true;
+ ctl.update();ren.render(scene,cam);
+ tags.forEach(t=>place(t.el,t.v));if(sayAt&&say.style.display=='block')place(say,sayAt.position.clone().add(new T.Vector3(0,2.3,0)));
+ requestAnimationFrame(loop)}
+$('fail').style.display='none';
+loop();
+}
+}
+</script>
+</body>
+</html>
