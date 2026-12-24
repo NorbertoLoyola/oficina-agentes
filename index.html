@@ -61,6 +61,19 @@ button:hover{background:#1f2630}
 button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 .scen,.speed{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}.speed{border-inline-start:1px solid var(--line);padding-inline-start:8px}.speed button{min-width:64px}
+ol.log pre,.res pre{margin:6px 0 0;background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12px/1.45 ui-monospace,Consolas,monospace;color:#c9d1d9;white-space:pre-wrap;overflow-wrap:anywhere}
+.res{position:absolute;inset:0;z-index:5;display:none;place-items:center;background:#05070cb0;padding:16px}
+.res.show{display:grid}
+.rcard{width:min(620px,100%);max-height:calc(100% - 24px);overflow:auto;background:#0f141b;border:1px solid var(--line);border-radius:12px;padding:18px;box-shadow:0 20px 60px #000a}
+.rcard h3{margin:0;font-size:20px}.rst{display:inline-block;margin:6px 0 12px;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px}
+.rk{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.rk div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}.rk b{display:block;font-size:26px;color:var(--green);line-height:1.1}.rk span{font-size:12px;color:var(--soft)}
+.ba{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;margin:12px 0}.ba div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}.ba small{color:var(--soft);font-size:11px}.ba .af{border-color:var(--green)}.ba i{font-style:normal;color:var(--soft);font-size:20px}
+.rcard h4{margin:12px 0 4px;font-size:12px;color:var(--soft);font-weight:600}.rcard ul{margin:0;padding-inline-start:18px}.rpend{margin-top:12px;padding:8px 10px;border-radius:8px;background:#2d2410;border:1px solid #6b5216;color:#e3b341;font-size:13px}
+.bio{display:flex;gap:14px;align-items:center}.av{width:64px;height:64px;border-radius:14px;display:grid;place-items:center;font-weight:700;font-size:24px;color:#0d1117;flex:none;box-shadow:inset 0 -6px 0 #0003}
+.rcard p{margin:4px 0;font-size:14px}.bcases{display:flex;flex-wrap:wrap;gap:6px}.bcases small{color:var(--soft);font-weight:500;margin-inline-start:4px}
+.rbtn{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+@media(max-width:600px){.ba{grid-template-columns:minmax(0,1fr)}.ba i{transform:rotate(90deg);justify-self:center}}
+@media(max-width:900px){.res{position:fixed}}
 .note{font-size:11px;color:var(--soft);margin:8px 0 0}
 #fail{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--soft)}
 @media(max-width:900px){
@@ -80,7 +93,7 @@ button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:
 <div id="stage"><div id="fail">Cargando la oficina…</div></div>
 <div class="panel" id="left">
 <h1>Resumen</h1>
-<p class="hint">Arrastrá para girar, rueda o pellizco para acercar. Tocá una sala o un agente.</p>
+<p class="hint">Arrastrá para girar, rueda o pellizco para acercar. Tocá una sala o un agente para ver su ficha.</p>
 <div class="kpis"><div><span>Agentes trabajando</span><b id="k-act">0/8</b></div><div><span>Pasos del caso</span><b id="k-step">0</b></div></div>
 <h2>Agentes</h2>
 <ul class="roster" id="roster"></ul>
@@ -92,6 +105,7 @@ button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:
 <ol class="log" id="log"><li>Elegí un caso abajo para ver cómo viaja el trabajo.</li></ol>
 <p class="note">Los casos están basados en tickets reales, sin datos de personas ni clientes.</p>
 </div>
+<div class="res" id="res" role="dialog" aria-modal="true" aria-labelledby="rt"><div class="rcard" id="rcard"></div></div>
 <div class="dock"><div id="scen" class="scen"></div><div class="speed" role="group" aria-label="Velocidad"><button type="button" data-sp="0">Lento</button><button type="button" data-sp="1" aria-pressed="true">Normal</button><button type="button" data-sp="2">Rápido</button></div></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
@@ -121,20 +135,591 @@ ds:'Investigación manual de leads B2B para un cliente externo: CSV con hasta 20
 ];
 const COL={opus:'#f0883e',sonnet:'#58a6ff',haiku:'#e3b341'},MOD={opus:'Opus 5.5',sonnet:'Sonnet',haiku:'Haiku'};
 const S=[
-{k:'Factura sin total',steps:[['lider','Llega un ticket de Administración: en una factura el total sale solo con el "$"'],['lider','Baja el PDF del ticket: falta un importe de 8 cifras'],['explore','Busca en el repo de esa empresa dónde se imprime "TOTAL :"'],['explore','Lo encuentra en el layout de factura'],['lider','Lee la línea: el total va en una caja de ancho fijo con fuente grande'],['lider','Causa: con 8 cifras no entra, se corta en el espacio y queda solo el "$"'],['lider','Propone ampliar la caja manteniendo el borde derecho'],['cafe','Vos: "la rama anterior ya está mergeada, creá la nueva"'],['advpl','Actualiza main y crea la rama del ticket'],['advpl','Edita la línea en bytes para no romper el CP1252'],['lider','Revisa el diff: una sola línea, finales CRLF intactos'],['cafe','Vos compilás en el ambiente previo y probás la impresión'],['cafe','Vos: "ya lo pasé a producción y funciona"'],['advpl','Commit en la rama y entrada en el Leame'],['lider','Carga el ticket en Monday y arma la nota de resolución'],['cafe','Vos cerrás el ticket; queda tu push y el merge del líder técnico']]},
-{k:'Cambio de lista de precios',steps:[['lider','Comercial pide que desde una fecha una lista nueva aplique a un segmento de clientes'],['lider','Agenda un recordatorio en tu calendario para el día anterior'],['cafe','Vos te asignás el ticket: "es pasar la lista vieja a la nueva"'],['totvs','Consulta las listas de precios: la nueva ya está vigente con sus productos'],['totvs','Cuenta clientes: cuántos tienen la lista vieja y cuántos ya la nueva'],['explore','Busca los códigos de lista en los fuentes: no hay nada fijo en el código'],['totvs','Encuentra un parámetro SX6 con la lista vieja'],['explore','Busca ese parámetro: lo usa el portal de presupuestos'],['lider','Plan: lista en cada cliente y parámetro en sus 3 idiomas, con backup'],['cafe','Pregunta a Comercial: ¿todos los clientes o solo un segmento?']]},
-{k:'Transporte pisado en el TMS',steps:[['lider','Logística no encuentra un transporte en el TMS'],['tms','Busca en la tabla de transportistas: está, pero deshabilitado'],['totvs','Compara con el ERP: ahí está activo, mismo CUIT'],['lider','En el TMS no se modificó nada: el problema es que está deshabilitado'],['cafe','Vos: "habilitalo"'],['tms','Backup de la fila y lo habilita'],['cafe','Logística: ahora los viajes viejos salen con el nombre de otro transporte'],['tms','Los viajes están en un registro cuyo código en el ERP es de otro transporte'],['tms','Hoy la interfaz del ERP modificó 74 transportes, uno por minuto'],['tms','Lee el procedimiento de la interfaz: busca por código y pisa todo'],['lider','Causa: alguien renombró ese registro a mano en el TMS y el ERP lo pisó'],['cafe','Vos elegís pasar todo al transporte correcto'],['tms','Lista lo que apunta al registro: viajes, liquidaciones, reglas, vehículos y conductores'],['tms','Detecta 3 triggers que crearían cientos de registros en el portal'],['cafe','Vos aprobás apagar los triggers solo durante la transacción'],['tms','Backups, mueve todo en una transacción y rehabilita los triggers'],['lider','Verifica conteos y triggers activos'],['lider','Arma el detalle para el ticket']]},
-{k:'Factura electrónica Brasil',steps:[['lider','Imprimir una NF-e en el ambiente de validación da un aviso de nota no encontrada'],['advpl','Lee la rutina de impresión: el aviso sale si el servicio fiscal no devuelve la nota'],['lider','La base del servicio fiscal de validación se recreó y perdió las notas viejas'],['cafe','Vos: una nota nueva no se autoriza, "lote no transmitido"'],['lider','Revisa el log del servicio: URL no encontrada y credenciales vacías'],['cafe','Vos limpiás los bloqueos, reiniciás el servicio y corrés el asistente'],['lider','Con tu OK copia los parámetros faltantes desde producción, con backup'],['cafe','Vos reiniciás y transmitís: sigue igual'],['lider','Faltan las credenciales del proveedor en el servicio de validación'],['lider','Detecta que otro ambiente de prueba apunta al servicio de producción y te avisa'],['cafe','Vos necesitás imprimir igual para validar con la usuaria'],['lider','Simula la autorización de esa nota en validación, con backups'],['lider','Mensajes para el soporte del proveedor y para la usuaria, en portugués'],['cafe','Esperando la validación y las credenciales del proveedor']]},
-{k:'Nota de crédito sin enviar',steps:[['cafe','Facturación se olvidó de marcar una nota de crédito para el sistema secundario'],['totvs','Busca la nota en el ERP: el campo de envío está en "no enviar"'],['lider','Por un ticket anterior: con ese valor la nota nunca viaja'],['totvs','Cambia el campo y verifica'],['cafe','Llega otra nota con el mismo problema'],['totvs','Mismo arreglo y verificación'],['cafe','Falta reprocesar las dos desde el monitor']]},
-{k:'Agente Explore',steps:[['cafe','Vos mandás la imagen: un agente Sonnet que programa y uno Haiku que lee'],['lider','Revisa .claude/agents: los 6 agentes ya corren en Sonnet'],['creador','Chequea anti-proliferación: un programador genérico se pisaría con advpl'],['lider','Te recomienda la versión chica'],['cafe','Vos: "dale para adelante"'],['creador','Escribe Explore.md con Haiku y solo lectura, sin credenciales'],['lider','Agrega al CLAUDE.md la regla de "implementalo" y Explore'],['lider','Te avisa: confirmar en la próxima sesión que reemplaza al Explore nativo']]}
+{
+"k": "Factura sin total",
+"steps": [
+[
+"lider",
+"Llega un ticket de Administración: en una factura el total sale solo con el \"$\""
+],
+[
+"lider",
+"Baja el PDF del ticket: falta un importe de 8 cifras"
+],
+[
+"explore",
+"Busca en el repo de esa empresa dónde se imprime \"TOTAL :\"",
+"grep \"TOTAL :\" en el repo\n→ layout de factura"
+],
+[
+"explore",
+"Lo encuentra en el layout de factura"
+],
+[
+"lider",
+"Lee la línea: el total va en una caja de ancho fijo con fuente grande",
+"layout:1350\nSayAlign(..., col_3, ..., fuente_grande, 300, ...)"
+],
+[
+"lider",
+"Causa: con 8 cifras no entra, se corta en el espacio y queda solo el \"$\""
+],
+[
+"lider",
+"Propone ampliar la caja manteniendo el borde derecho",
+"- col_3 ... 300\n+ col_2 ... 425"
+],
+[
+"cafe",
+"Vos: \"la rama anterior ya está mergeada, creá la nueva\""
+],
+[
+"advpl",
+"Actualiza main y crea la rama del ticket"
+],
+[
+"advpl",
+"Edita la línea en bytes para no romper el CP1252",
+"@@ layout de factura @@\n- SayAlign(fila, col_3, ..., fuente_grande, 300)\n+ SayAlign(fila, col_2, ..., fuente_grande, 425)"
+],
+[
+"lider",
+"Revisa el diff: una sola línea, finales CRLF intactos"
+],
+[
+"cafe",
+"Vos compilás en el ambiente previo y probás la impresión"
+],
+[
+"cafe",
+"Vos: \"ya lo pasé a producción y funciona\""
+],
+[
+"advpl",
+"Commit en la rama y entrada en el Leame",
+"commit en la rama del ticket\nLeame: fecha · iniciales · fuente · ticket"
+],
+[
+"lider",
+"Carga el ticket en Monday y arma la nota de resolución",
+"Síntoma: el total sale solo con \"$\"\nCausa raíz: caja angosta para el importe\nAcciones: se amplía, compilado y verificado"
+],
+[
+"cafe",
+"Vos cerrás el ticket; queda tu push y el merge del líder técnico"
+]
+],
+"res": {
+"st": "Cerrado",
+"ok": 1,
+"kpi": [
+[
+"1",
+"línea cambiada"
+],
+[
+"8",
+"cifras que ahora entran"
+],
+[
+"0",
+"errores en producción"
+]
+],
+"ba": [
+[
+"Antes",
+"TOTAL :                    $"
+],
+[
+"Después",
+"TOTAL :    $ 11.737.000,00"
+]
+],
+"out": [
+"Diff de una línea en el layout",
+"Entrada en el Leame",
+"Mensaje para el usuario y nota de resolución",
+"Ticket cargado en Monday como Listo"
+],
+"pend": "Push y merge del líder técnico."
+}
+},
+{
+"k": "Cambio de lista de precios",
+"steps": [
+[
+"lider",
+"Comercial pide que desde una fecha una lista nueva aplique a un segmento de clientes"
+],
+[
+"lider",
+"Agenda un recordatorio en tu calendario para el día anterior"
+],
+[
+"cafe",
+"Vos te asignás el ticket: \"es pasar la lista vieja a la nueva\""
+],
+[
+"totvs",
+"Consulta las listas de precios: la nueva ya está vigente con sus productos",
+"Listas L01 … L06\nL06 vigente · 852 productos"
+],
+[
+"totvs",
+"Cuenta clientes: cuántos tienen la lista vieja y cuántos ya la nueva",
+"Lista   clientes\nL05     117  (76 del segmento)\nL06     125"
+],
+[
+"explore",
+"Busca los códigos de lista en los fuentes: no hay nada fijo en el código"
+],
+[
+"totvs",
+"Encuentra un parámetro SX6 con la lista vieja",
+"Parámetro de lista especial = L05"
+],
+[
+"explore",
+"Busca ese parámetro: lo usa el portal de presupuestos",
+"portal de presupuestos\nsi es del segmento → toma el parámetro"
+],
+[
+"lider",
+"Plan: lista en cada cliente y parámetro en sus 3 idiomas, con backup"
+],
+[
+"cafe",
+"Pregunta a Comercial: ¿todos los clientes o solo un segmento?",
+"¿Paso a la lista nueva todos los clientes o solo el segmento?"
+]
+],
+"res": {
+"st": "Esperando respuesta",
+"ok": 0,
+"kpi": [
+[
+"117",
+"clientes con lista vieja"
+],
+[
+"76",
+"del segmento"
+],
+[
+"1",
+"parámetro a cambiar"
+]
+],
+"ba": [
+[
+"Hoy",
+"Lista vieja en 117 clientes\nparámetro = lista vieja"
+],
+[
+"Desde la fecha",
+"Lista nueva en esos clientes\nparámetro = lista nueva"
+]
+],
+"out": [
+"Recordatorio en el calendario",
+"Plan con backup: clientes y parámetro (3 idiomas)",
+"Pregunta a Comercial sobre el alcance"
+],
+"pend": "Que Comercial confirme el alcance."
+}
+},
+{
+"k": "Transporte pisado en el TMS",
+"steps": [
+[
+"lider",
+"Logística no encuentra un transporte en el TMS"
+],
+[
+"tms",
+"Busca en la tabla de transportistas: está, pero deshabilitado",
+"Transporte B  Habilitado 0"
+],
+[
+"totvs",
+"Compara con el ERP: ahí está activo, mismo CUIT"
+],
+[
+"lider",
+"En el TMS no se modificó nada: el problema es que está deshabilitado"
+],
+[
+"cafe",
+"Vos: \"habilitalo\""
+],
+[
+"tms",
+"Backup de la fila y lo habilita",
+"backup de la fila\nUPDATE Habilitado = 1  → 1 fila"
+],
+[
+"cafe",
+"Logística: ahora los viajes viejos salen con el nombre de otro transporte"
+],
+[
+"tms",
+"Los viajes están en un registro cuyo código en el ERP es de otro transporte"
+],
+[
+"tms",
+"Hoy la interfaz del ERP modificó 74 transportes, uno por minuto",
+"Interfaz ERP → TMS hoy: 74 modificaciones\ncódigo del registro → Transporte A"
+],
+[
+"tms",
+"Lee el procedimiento de la interfaz: busca por código y pisa todo",
+"busca por código\npisa razón social, nombre y CUIT"
+],
+[
+"lider",
+"Causa: alguien renombró ese registro a mano en el TMS y el ERP lo pisó"
+],
+[
+"cafe",
+"Vos elegís pasar todo al transporte correcto"
+],
+[
+"tms",
+"Lista lo que apunta al registro: viajes, liquidaciones, reglas, vehículos y conductores",
+"Viajes 267 (+53 crossdocking)\nLiquidaciones 258 · Proformas 258\nReglas 72+74 · Vehículos 38 · Conductores 34"
+],
+[
+"tms",
+"Detecta 3 triggers que crearían cientos de registros en el portal",
+"3 triggers en la tabla de viajes\n→ 116 registros nuevos en el portal si se actualiza fila a fila"
+],
+[
+"cafe",
+"Vos aprobás apagar los triggers solo durante la transacción"
+],
+[
+"tms",
+"Backups, mueve todo en una transacción y rehabilita los triggers",
+"BEGIN TRAN · DISABLE TRIGGER x3\nUPDATE ... SET transporte = B\nENABLE TRIGGER x3 · COMMIT"
+],
+[
+"lider",
+"Verifica conteos y triggers activos",
+"Transporte B: 267 viajes · 34 conductores\nregistro viejo: 0 viajes\ntriggers activos"
+],
+[
+"lider",
+"Arma el detalle para el ticket"
+]
+],
+"res": {
+"st": "Resuelto",
+"ok": 1,
+"kpi": [
+[
+"267",
+"viajes movidos"
+],
+[
+"258",
+"liquidaciones"
+],
+[
+"34",
+"conductores"
+]
+],
+"ba": [
+[
+"Antes",
+"Viajes del transporte B\nmostrados con el nombre del A"
+],
+[
+"Después",
+"Todo en el transporte B\nel A sin viajes ajenos"
+]
+],
+"out": [
+"Transporte B habilitado",
+"Todo movido en una transacción, con backups",
+"Triggers apagados solo durante el cambio",
+"Detalle del ticket y aviso: renombrar solo en el ERP"
+],
+"pend": "Crear el ticket con el detalle."
+}
+},
+{
+"k": "Factura electrónica Brasil",
+"steps": [
+[
+"lider",
+"Imprimir una NF-e en el ambiente de validación da un aviso de nota no encontrada"
+],
+[
+"advpl",
+"Lee la rutina de impresión: el aviso sale si el servicio fiscal no devuelve la nota",
+"rutina de impresión\naviso: documento e série não encontrados"
+],
+[
+"lider",
+"La base del servicio fiscal de validación se recreó y perdió las notas viejas"
+],
+[
+"cafe",
+"Vos: una nota nueva no se autoriza, \"lote no transmitido\""
+],
+[
+"lider",
+"Revisa el log del servicio: URL no encontrada y credenciales vacías",
+"log del servicio: URL não encontrada\nCredenciais não configurada"
+],
+[
+"cafe",
+"Vos limpiás los bloqueos, reiniciás el servicio y corrés el asistente"
+],
+[
+"lider",
+"Con tu OK copia los parámetros faltantes desde producción, con backup",
+"backup de parámetros\n111 → 162 filas"
+],
+[
+"cafe",
+"Vos reiniciás y transmitís: sigue igual"
+],
+[
+"lider",
+"Faltan las credenciales del proveedor en el servicio de validación"
+],
+[
+"lider",
+"Detecta que otro ambiente de prueba apunta al servicio de producción y te avisa",
+"otro ambiente de prueba → servicio de producción"
+],
+[
+"cafe",
+"Vos necesitás imprimir igual para validar con la usuaria"
+],
+[
+"lider",
+"Simula la autorización de esa nota en validación, con backups",
+"lote simulado\nprotocolo CSTAT 100\nestado 2 → 6"
+],
+[
+"lider",
+"Mensajes para el soporte del proveedor y para la usuaria, en portugués"
+],
+[
+"cafe",
+"Esperando la validación y las credenciales del proveedor"
+]
+],
+"res": {
+"st": "Esperando validación",
+"ok": 0,
+"kpi": [
+[
+"1",
+"nota autorizada (simulada)"
+],
+[
+"51",
+"parámetros copiados"
+],
+[
+"1",
+"riesgo detectado"
+]
+],
+"ba": [
+[
+"Antes",
+"Nota: lote no transmitido\nno se puede imprimir"
+],
+[
+"Después",
+"Nota autorizada en validación\nDANFE impreso para validar"
+]
+],
+"out": [
+"DANFE para validar con la usuaria",
+"Mensaje al soporte del proveedor",
+"Mensaje para la usuaria en portugués",
+"Aviso del ambiente que apunta a producción"
+],
+"pend": "Validación, credenciales del proveedor y revertir la simulación."
+}
+},
+{
+"k": "Nota de crédito sin enviar",
+"steps": [
+[
+"cafe",
+"Facturación se olvidó de marcar una nota de crédito para el sistema secundario"
+],
+[
+"totvs",
+"Busca la nota en el ERP: el campo de envío está en \"no enviar\"",
+"Nota 1  campo de envío = S"
+],
+[
+"lider",
+"Por un ticket anterior: con ese valor la nota nunca viaja"
+],
+[
+"totvs",
+"Cambia el campo y verifica",
+"UPDATE campo de envío = N  → 1 fila"
+],
+[
+"cafe",
+"Llega otra nota con el mismo problema"
+],
+[
+"totvs",
+"Mismo arreglo y verificación",
+"Nota 2  S → N  → 1 fila"
+],
+[
+"cafe",
+"Falta reprocesar las dos desde el monitor"
+]
+],
+"res": {
+"st": "Falta reprocesar",
+"ok": 0,
+"kpi": [
+[
+"2",
+"notas liberadas"
+],
+[
+"0",
+"errores"
+]
+],
+"ba": [
+[
+"Antes",
+"campo = S\nla nota no viaja"
+],
+[
+"Después",
+"campo = N\nlista para el monitor"
+]
+],
+"out": [
+"Nota 1 marcada",
+"Nota 2 marcada"
+],
+"pend": "Reprocesar las dos desde el monitor."
+}
+},
+{
+"k": "Agente Explore",
+"steps": [
+[
+"cafe",
+"Vos mandás la imagen: un agente Sonnet que programa y uno Haiku que lee"
+],
+[
+"lider",
+"Revisa .claude/agents: los 6 agentes ya corren en Sonnet",
+"6 agentes especialistas\nmodel: sonnet"
+],
+[
+"creador",
+"Chequea anti-proliferación: un programador genérico se pisaría con advpl"
+],
+[
+"lider",
+"Te recomienda la versión chica"
+],
+[
+"cafe",
+"Vos: \"dale para adelante\""
+],
+[
+"creador",
+"Escribe Explore.md con Haiku y solo lectura, sin credenciales",
+".claude/agents/Explore.md\nmodel: haiku\ntools: Read, Grep, Glob"
+],
+[
+"lider",
+"Agrega al CLAUDE.md la regla de \"implementalo\" y Explore",
+"## Reparto líder / ejecutores / Explore\n\"implementalo\" → especialista del dominio\nmuchos archivos → Explore"
+],
+[
+"lider",
+"Te avisa: confirmar en la próxima sesión que reemplaza al Explore nativo"
+]
+],
+"res": {
+"st": "Listo",
+"ok": 1,
+"kpi": [
+[
+"1",
+"agente nuevo"
+],
+[
+"0",
+"agentes tocados"
+],
+[
+"1",
+"regla nueva"
+]
+],
+"ba": [
+[
+"Antes",
+"Búsquedas grandes con el modelo principal"
+],
+[
+"Después",
+"Explore con Haiku, solo lectura\npara barridos de muchos archivos"
+]
+],
+"out": [
+"Explore.md con Haiku y solo lectura",
+"Sección nueva en el CLAUDE.md"
+],
+"pend": "Confirmar que reemplaza al Explore nativo."
+}
+}
 ];
+let playFn=null;
+const BIO={
+lider:{cu:'Siempre: es la conversación con vos. Arranca cada tarea y cierra cada una.',no:'No delega lo puntual: una consulta SQL o un fuente los resuelve solo. No da nada por cerrado sin verificarlo.'},
+explore:{cu:'Cuando hay que buscar en muchos archivos o repos a la vez y solo importa dónde está algo.',no:'No opina, no edita, no lee credenciales ni consulta bases de datos.'},
+totvs:{cu:'Antes de tocar algo en Protheus: diccionario, impacto del cambio y plan por fases.',no:'No escribe la implementación: se la pasa a advpl.'},
+advpl:{cu:'Cuando decís "implementalo" sobre un cambio en AdvPL o TLPP.',no:'No decide el alcance ni sube a producción sin tu OK. No guarda los fuentes en UTF-8.'},
+tms:{cu:'Cuando el problema está en el TMS o en su interfaz con el ERP.',no:'No modifica datos sin backup y sin tu aprobación.'},
+pbi:{cu:'Para tableros e informes en Power BI: modelo, medidas y actualización.',no:'No ejecuta comandos ni consulta las bases directamente.'},
+creador:{cu:'Cuando pedís una capacidad que ningún agente cubre, o das feedback sobre uno.',no:'No resuelve la tarea del dominio ni escribe agentes sin tu OK.'},
+leads:{cu:'Para buscar clientes potenciales B2B para un cliente externo.',no:'Nunca envía correos: deja el borrador.'}
+};
+function openBio(id){pick(id);const a=A.find(x=>x.id==id),b=BIO[id],c=a.m?COL[a.m]:'#8b949e';
+ const cases=S.map((s,i)=>({i,k:s.k,n:s.steps.filter(x=>x[0]==id).length})).filter(x=>x.n);
+ const ini=a.n.split(/[- ]/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+ $('rcard').innerHTML=`<div class="bio"><div class="av" style="background:${c}">${esc(ini)}</div><div><h3 id="rt">${esc(a.n)}</h3>${a.m?`<span class="badge" style="background:${c}">${MOD[a.m]}</span>`:''}<span class="badge" style="background:#c9d1d9">${esc(a.tag)}</span></div></div>`
+  +`<h4>Quién es</h4><p>${esc(a.ds)}</p>`
+  +(b?`<h4>Cuándo lo llamo</h4><p>${esc(b.cu)}</p>`:'')
+  +(a.do.length?`<h4>Qué hace</h4><ul>${a.do.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'')
+  +(b?`<h4>Qué no hace</h4><p>${esc(b.no)}</p>`:'')
+  +(a.t?`<h4>Herramientas</h4><p class="tools">${esc(a.t)}</p>`:'')
+  +(cases.length?`<h4>Participa en estos casos</h4><div class="bcases">${cases.map(x=>`<button type="button" data-c="${x.i}">${esc(x.k)} <small>${x.n} ${x.n==1?'paso':'pasos'}</small></button>`).join('')}</div>`:'')
+  +`<div class="rbtn"><button type="button" id="r-close" aria-pressed="true">Cerrar</button></div>`;
+ $('res').classList.add('show');$('r-close').focus();$('r-close').onclick=()=>$('res').classList.remove('show');
+ $('rcard').querySelectorAll('[data-c]').forEach(bt=>bt.onclick=()=>{$('res').classList.remove('show');if(playFn)playFn(+bt.dataset.c)})}
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const R=A.filter(a=>a.m);
 let active='',sel='lider';
 function roster(){$('roster').innerHTML=R.map(a=>`<li data-id="${a.id}" class="${a.id==active?'on':''} ${a.id==sel?'sel':''}"><i style="background:${COL[a.m]}"></i>${esc(a.n)}<em>${a.id==active?'trabajando':'libre'}</em></li>`).join('');$('k-act').textContent=(R.some(a=>a.id==active)?1:0)+'/'+R.length}
 function pick(id){sel=id;const a=A.find(x=>x.id==id);$('info').innerHTML=`<h2>${esc(a.n)}</h2>${a.m?`<span class="badge" style="background:${COL[a.m]}">${MOD[a.m]}</span>`:''}<span class="badge" style="background:#c9d1d9">${esc(a.tag)}</span><p>${esc(a.ds)}</p>${a.do.length?`<ul>${a.do.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${a.t?`<p class="tools">Herramientas: ${esc(a.t)}</p>`:''}`;roster()}
-$('roster').addEventListener('click',e=>{const li=e.target.closest('li');if(li)pick(li.dataset.id)});
+$('roster').addEventListener('click',e=>{const li=e.target.closest('li');if(li)openBio(li.dataset.id)});
 $('scen').innerHTML=S.map((s,i)=>`<button type="button" id="sc-${i}" aria-pressed="false">${esc(s.k)}</button>`).join('');
 pick('lider');
 
@@ -243,7 +828,7 @@ function place(el,v){const p=v.clone().project(cam);if(p.z>1){el.style.visibilit
 // selección
 const ray=new T.Raycaster(),mv=new T.Vector2();let down=null;
 ren.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
-ren.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=ren.domElement.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,cam);const h=ray.intersectObjects(floors)[0];if(h)pick(h.object.userData.id)});
+ren.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=ren.domElement.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,cam);const h=ray.intersectObjects(floors)[0];if(h)openBio(h.object.userData.id)});
 let narrow=null;
 function size(){const w=stage.clientWidth,h=stage.clientHeight;ren.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();const n=w<700;if(n!==narrow){narrow=n;cam.position.set(0,n?46:30,n?40:30)}}
 const ro=new ResizeObserver(size);ro.observe(stage);size();
@@ -253,7 +838,7 @@ const hhmm=()=>{const d=new Date();return[d.getHours(),d.getMinutes(),d.getSecon
 function go(a){return new Promise(r=>{path=route(mess.position,a);if(reduce){const l=path[path.length-1];mess.position.set(l.x,.27,l.z);path=[];r();return}onArrive=r})}
 async function play(i){const my=++run,sc=S[i];
  document.querySelectorAll('#scen button').forEach((b,j)=>b.setAttribute('aria-pressed',j==i));
- $('log').innerHTML=sc.steps.map(([r,t])=>`<li><time></time><b>${esc(A.find(a=>a.id==r).n)}</b><br>${esc(t)}</li>`).join('');
+ $('res').classList.remove('show');$('log').innerHTML=sc.steps.map(([r,t,o])=>`<li><time></time><b>${esc(A.find(a=>a.id==r).n)}</b><br>${esc(t)}${o?`<pre>${esc(o)}</pre>`:''}</li>`).join('');
  for(let k=0;k<sc.steps.length;k++){if(my!=run)return;const[r,t]=sc.steps[k],a=A.find(x=>x.id==r);
   say.style.display='none';Object.values(P).forEach(o=>o.busy=false);
   await go(a);if(my!=run)return;
@@ -262,7 +847,19 @@ async function play(i){const my=++run,sc=S[i];
   $('k-step').textContent=(k+1)+'/'+sc.steps.length;pick(r);
   say.textContent=t;say.style.display='block';sayAt=o?o.p:mess;
   await new Promise(z=>setTimeout(z,SP[spd].wait))}
- active='';Object.values(P).forEach(o=>o.busy=false);roster();say.style.display='none'}
+ active='';Object.values(P).forEach(o=>o.busy=false);roster();say.style.display='none';if(my==run)showRes(i)}
+function showRes(i){const sc=S[i],r=sc.res,c=r.ok?'#3fb950':'#e3b341';
+ $('rcard').innerHTML=`<h3 id="rt">Resultado: ${esc(sc.k)}</h3><span class="rst" style="background:${c}22;color:${c};border:1px solid ${c}">${esc(r.st)}</span>`
+  +`<div class="rk">${r.kpi.map(([v,l])=>`<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>`
+  +`<div class="ba"><div><small>${esc(r.ba[0][0])}</small><pre>${esc(r.ba[0][1])}</pre></div><i>→</i><div class="af"><small>${esc(r.ba[1][0])}</small><pre>${esc(r.ba[1][1])}</pre></div></div>`
+  +`<h4>Qué se entregó</h4><ul>${r.out.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`
+  +(r.pend?`<div class="rpend">Pendiente: ${esc(r.pend)}</div>`:'')
+  +`<div class="rbtn"><button type="button" id="r-again">Ver de nuevo</button>${i<S.length-1?`<button type="button" id="r-next">Siguiente caso</button>`:''}<button type="button" id="r-close" aria-pressed="true">Cerrar</button></div>`;
+ $('res').classList.add('show');$('r-close').focus();
+ $('r-close').onclick=()=>$('res').classList.remove('show');$('r-again').onclick=()=>play(i);if($('r-next'))$('r-next').onclick=()=>play(i+1)}
+addEventListener('keydown',e=>{if(e.key=='Escape')$('res').classList.remove('show')});
+$('res').addEventListener('click',e=>{if(e.target.id=='res')$('res').classList.remove('show')});
+playFn=play;
 S.forEach((s,i)=>$('sc-'+i).addEventListener('click',()=>{const r=stage.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight)stage.scrollIntoView({block:'start',behavior:reduce?'auto':'smooth'});play(i)}));
 const SP=[{walk:2.4,wait:6000},{walk:3.4,wait:4200},{walk:5.5,wait:2000}];let spd=1;
 document.querySelectorAll('.speed button').forEach(b=>b.addEventListener('click',()=>{spd=+b.dataset.sp;document.querySelectorAll('.speed button').forEach(x=>x.setAttribute('aria-pressed',x==b))}));
