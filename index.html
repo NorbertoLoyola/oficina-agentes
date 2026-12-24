@@ -256,12 +256,12 @@ async function play(i){const my=++run,sc=S[i];
   say.style.display='none';Object.values(P).forEach(o=>o.busy=false);
   await go(a);if(my!=run)return;
   active=r;const o=P[r];if(o){o.busy=true;o.p.rotation.y=Math.atan2(mess.position.x-o.p.position.x,mess.position.z-o.p.position.z)}
-  const li=$('log').children[k];[...$('log').children].forEach(x=>x.classList.toggle('now',x==li));li.querySelector('time').textContent=hhmm();li.scrollIntoView({block:'nearest'});
+  const li=$('log').children[k];[...$('log').children].forEach(x=>x.classList.toggle('now',x==li));li.querySelector('time').textContent=hhmm();{const bx=$('right');if(bx.scrollHeight>bx.clientHeight+2)bx.scrollTo({top:Math.max(0,li.getBoundingClientRect().top-bx.getBoundingClientRect().top+bx.scrollTop-bx.clientHeight/2),behavior:reduce?'auto':'smooth'})}
   $('k-step').textContent=(k+1)+'/'+sc.steps.length;pick(r);
   say.textContent=t;say.style.display='block';sayAt=o?o.p:mess;
   await new Promise(z=>setTimeout(z,2600))}
  active='';Object.values(P).forEach(o=>o.busy=false);roster();say.style.display='none'}
-S.forEach((s,i)=>$('sc-'+i).addEventListener('click',()=>play(i)));
+S.forEach((s,i)=>$('sc-'+i).addEventListener('click',()=>{const r=stage.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight)stage.scrollIntoView({block:'start',behavior:reduce?'auto':'smooth'});play(i)}));
 let gdir=1;const clock=new T.Clock();
 function loop(){const dt=Math.min(clock.getDelta(),.05);
  Object.values(P).forEach(o=>wander(o,dt));extras.forEach(o=>wander(o,dt));
